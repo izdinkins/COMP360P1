@@ -14,21 +14,22 @@ public class LexicalAnalyzer {
 
     public void readFile(String filename) {
         try {
-            // Read in the file
             File file = new File(filename);
             Scanner scanner = new Scanner(file);
+
+
+            int braceDepth = 0; // Track open/close braces across lines
 
 
             System.out.println("Lexeme\t\tToken");
             System.out.println();
 
 
-            // Read the file line by line
             while (scanner.hasNextLine()) {
-                String line = scanner.nextLine();
+                String line = scanner.nextLine().trim();
 
 
-                // Insert spaces around symbols so they don't stick to words
+                // Preprocess: insert spaces around symbols
                 line = line.replace("(", " ( ")
                         .replace(")", " ) ")
                         .replace("{", " { ")
@@ -38,17 +39,30 @@ public class LexicalAnalyzer {
                         .replace("=", " = ");
 
 
-                // Special case: keep "<=" together
+                // Keep "<=" together
                 line = line.replace("<  =", "<=");
 
 
-                // Split line by whitespace
+                // Tokenize by whitespace
                 String[] parts = line.split("\\s+");
 
 
-                // For each word in the array (and skip empty words)
+                // Count braces across the whole file
                 for (String word : parts) {
-                    if (word.isBlank()) continue; // skip empty pieces
+                    if (word.equals("{")) braceDepth++;
+                    if (word.equals("}")) braceDepth--;
+                }
+
+
+                // Check for function start if line begins with "void"
+                if (parts.length > 0 && parts[0].equals("void")) {
+                    checkFunctionStart(parts);
+                }
+
+
+                // Lexical classification
+                for (String word : parts) {
+                    if (word.isBlank()) continue;
 
 
                     if (keywords.contains(word)) {
@@ -62,13 +76,73 @@ public class LexicalAnalyzer {
                     } else {
                         System.out.printf("%-10s %s%n", word, "UNKNOWN");
                     }
-
-
                 }
             }
+
+
+
+
+            // After scanning entire file, check brace balance
+            if (braceDepth != 0) {
+                System.out.println("ERROR: Unbalanced braces in function(s).");
+            }
+
+
         } catch (FileNotFoundException e) {
             System.out.println("File not found!");
         }
     }
-}
 
+
+    private void checkFunctionStart(String[] tokens) {
+        // Must start with "void"
+        if (!tokens[0].equals("void")) {
+            System.out.println("ERROR: Function must start with 'void'.");
+            return;
+        }
+
+
+        // Must have at least "void name ( ) {"
+        if (tokens.length < 5) {
+            System.out.println("ERROR: Incomplete function declaration.");
+            return;
+        }
+
+
+        // Check function name
+        if (!tokens[1].matches("[a-zA-Z]+[a-zA-Z0-9]*")) {
+            System.out.println("ERROR: Missing or invalid function name.");
+        }
+
+
+        // Find the closing parenthesis
+        int closingParenIndex = -1;
+        for (int i = 2; i < tokens.length; i++) {
+            if (tokens[i].equals(")")) {
+                closingParenIndex = i;
+                break;
+            }
+        }
+
+
+        if (closingParenIndex == -1) {
+            System.out.println("ERROR: Missing closing ')' in function header.");
+        } else if (closingParenIndex != 3) {
+            // Parameters must be empty
+            System.out.println("ERROR: Function parameters must be empty ().");
+        }
+
+
+        // Look for opening brace after the ")"
+        boolean hasOpeningBrace = false;
+        for (int i = closingParenIndex + 1; i < tokens.length; i++) {
+            if (tokens[i].equals("{")) {
+                hasOpeningBrace = true;
+                break;
+            }
+        }
+        if (!hasOpeningBrace) {
+            System.out.println("ERROR: Missing opening '{' after function header.");
+        }
+    }
+}
